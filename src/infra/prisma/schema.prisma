@@ -58,6 +58,8 @@ model Unit {
   updatedAt   DateTime     @updatedAt @map("updated_at")
   deletedAt   DateTime?    @map("deleted_at")
   ingredients Ingredient[]
+  crusts      Crust[]
+  pizzaSizes  PizzaSize[]
 
   @@index([deletedAt])
   @@map("units")
@@ -90,6 +92,62 @@ model Ingredient {
   @@index([isActive])
   @@index([deletedAt])
   @@map("ingredients")
+}
+
+model Crust {
+  id          String    @id @default(uuid()) @db.Char(36)
+  name        String    @db.VarChar(100)
+  description String?   @db.Text
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+  unitId      String    @map("unit_id") @db.Char(36)
+
+  businessUnit Unit         @relation(fields: [unitId], references: [id])
+  prices       CrustPrice[]
+
+  @@index([deletedAt])
+  @@map("crusts")
+}
+
+model CrustPrice {
+  id      String    @id @default(uuid()) @db.Char(36)
+  crustId String    @map("crust_id") @db.Char(36)
+  crust   Crust     @relation(fields: [crustId], references: [id])
+  sizeId  String    @map("size_id") @db.Char(36)
+  size    PizzaSize @relation(fields: [sizeId], references: [id])
+  price   Decimal   @db.Decimal(10, 2)
+
+  @@unique([crustId, sizeId])
+  @@map("crust_prices")
+}
+
+enum PizzaSizeName {
+  P
+  M
+  G
+  FAMILIA
+}
+
+model PizzaSize {
+  id           String        @id @default(uuid()) @db.Char(36)
+  name         PizzaSizeName
+  slices       Int
+  diameterCm   Decimal       @map("diameter_cm") @db.Decimal(5, 2)
+  displayOrder Int           @default(0) @map("display_order")
+  isActive     Boolean       @default(true) @map("is_active")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  deletedAt    DateTime?     @map("deleted_at")
+  unitId       String        @map("unit_id") @db.Char(36)
+
+  businessUnit Unit         @relation(fields: [unitId], references: [id])
+  prices       CrustPrice[]
+
+  @@unique([name, unitId])
+  @@index([deletedAt])
+  @@map("pizza_sizes")
 }
 
 model Role {
