@@ -17,7 +17,4 @@ CREATE TABLE `pizza_sizes` (
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- AddForeignKey
-ALTER TABLE `crust_prices` ADD CONSTRAINT `crust_prices_size_id_fkey` FOREIGN KEY (`size_id`) REFERENCES `pizza_sizes`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE `pizza_sizes` ADD CONSTRAINT `pizza_sizes_unit_id_fkey` FOREIGN KEY (`unit_id`) REFERENCES `units`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
