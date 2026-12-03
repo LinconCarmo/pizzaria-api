@@ -14,7 +14,7 @@ from src.core.middlewares import LoggingMiddleware
 from src.infra.database import lifespan
 from src.modules.auth.auth_controller import router as auth_router
 from src.modules.health.router import router as health_router
-from src.modules.pizzas_sizes.pizza_size_router import router as pizza_sizes_router
+from src.modules.pizza_sizes.pizza_size_router import router as pizza_sizes_router
 from src.modules.units.unit_router import router as units_router
 from src.modules.users.user_router import router as users_router
 

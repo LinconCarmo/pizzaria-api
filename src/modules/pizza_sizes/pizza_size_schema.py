@@ -26,6 +26,12 @@ class CreatePizzaSizeRequest(BaseModel):
         description="Pizza diameter in cm",
         examples=[30],
     )
+    display_order: int = Field(
+        default=0,
+        ge=0,
+        description="Display order of the pizza size",
+        examples=[1],
+    )
 
     @field_validator("name", mode="before")
     @classmethod
@@ -93,9 +99,6 @@ class PizzaSizeResponse(BaseSchema):
     slices: int = Field(..., description="Number of slices", examples=[8])
     diameter_cm: Decimal = Field(
         ...,
-        gt=0,
-        max_digits=5,
-        decimal_places=2,
         description="Pizza diameter in cm",
         examples=[30],
     )

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from prisma import Prisma, types
 from prisma.enums import PizzaSizeName as PrismaPizzaSizeName
-from prisma.errors import UniqueViolationError
+from prisma.errors import ForeignKeyViolationError, UniqueViolationError
 
 from src.core.exceptions import ConflictError, NotFoundError
 
@@ -33,7 +33,7 @@ class PizzaSizeRepositoryProtocol(Protocol):
         diameter_cm: Decimal | None = None,
         display_order: int | None = None,
         is_active: bool | None = None,
-    ) -> dict[str, object] | None: ...
+    ) -> dict[str, object]: ...
 
     async def get_all(
         self,
@@ -71,8 +71,34 @@ class PizzaSizeRepository:
             "displayOrder": display_order,
         }
 
+        deleted_where: types.PizzaSizeWhereInput = {
+            "name": PrismaPizzaSizeName(name),
+            "unitId": str(unit_id),
+            "NOT": [{"deletedAt": None}],
+        }
+        deleted = await self._db.pizzasize.find_first(where=deleted_where)
+
+        if deleted is not None:
+            restore_data: types.PizzaSizeUpdateInput = {
+                "name": PrismaPizzaSizeName(name),
+                "slices": slices,
+                "diameterCm": diameter_cm,
+                "displayOrder": display_order,
+                "isActive": True,
+                "deletedAt": None,
+            }
+            restored = await self._db.pizzasize.update(
+                where={"id": deleted.id},
+                data=restore_data,
+            )
+            if restored is None:
+                raise NotFoundError(f"Pizza size {deleted.id} not found")
+            return cast(dict[str, object], restored.model_dump())
+
         try:
             created = await self._db.pizzasize.create(data=data)
+        except ForeignKeyViolationError as exc:
+            raise NotFoundError(f"Unit {unit_id} not found") from exc
         except UniqueViolationError as exc:
             raise ConflictError(f"Pizza size {name} already exists in this business unit") from exc
         return cast(dict[str, object], created.model_dump())
@@ -141,6 +167,7 @@ class PizzaSizeRepository:
 
     async def get_all(
         self,
+        *,
         unit_id: UUID,
     ) -> list[dict[str, object]]:
         where: types.PizzaSizeWhereInput = {"unitId": str(unit_id), "deletedAt": None}
@@ -161,19 +188,19 @@ class PizzaSizeRepository:
         unit_id: UUID,
     ) -> None:
 
-        existing = await self._db.pizzasize.find_first(
-            where={
-                "id": str(pizza_size_id),
-                "unitId": str(unit_id),
-                "deletedAt": None,
-            }
-        )
+        where: types.PizzaSizeWhereInput = {
+            "id": str(pizza_size_id),
+            "unitId": str(unit_id),
+            "deletedAt": None,
+        }
+        existing = await self._db.pizzasize.find_first(where=where)
         if existing is None:
             raise NotFoundError(f"Pizza size {pizza_size_id} not found")
 
         data: types.PizzaSizeUpdateInput = {"deletedAt": datetime.now(UTC)}
+        update_where: types.PizzaSizeWhereUniqueInput = {"id": str(pizza_size_id)}
 
         await self._db.pizzasize.update(
-            where={"id": str(pizza_size_id)},
+            where=update_where,
             data=data,
         )

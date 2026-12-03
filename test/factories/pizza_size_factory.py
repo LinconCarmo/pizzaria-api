@@ -6,7 +6,7 @@ from prisma import Prisma, types
 from prisma.enums import PizzaSizeName as PrismaPizzaSizeName
 from prisma.models import PizzaSize
 
-from src.modules.pizzas_sizes.pizza_size_schema import (
+from src.modules.pizza_sizes.pizza_size_schema import (
     CreatePizzaSizeRequest,
     PizzaSizeName,
     UpdatePizzaSizeRequest,
@@ -49,11 +49,13 @@ def make_create_pizza_size_request(
     name: PizzaSizeName = PizzaSizeName.G,
     slices: int = 8,
     diameter_cm: Decimal = Decimal("35.00"),
+    display_order: int = 0,
 ) -> CreatePizzaSizeRequest:
     return CreatePizzaSizeRequest(
         name=name,
         slices=slices,
         diameter_cm=diameter_cm,
+        display_order=display_order,
     )
 
 

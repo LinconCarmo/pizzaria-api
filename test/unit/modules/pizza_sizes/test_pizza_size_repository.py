@@ -7,12 +7,12 @@ import pytest
 from prisma import Prisma
 from prisma.actions import PizzaSizeActions
 from prisma.enums import PizzaSizeName as PrismaPizzaSizeName
-from prisma.errors import UniqueViolationError
+from prisma.errors import ForeignKeyViolationError, UniqueViolationError
 from prisma.models import PizzaSize
 
 from src.core.exceptions import ConflictError, NotFoundError
-from src.modules.pizzas_sizes.pizza_size_repository import PizzaSizeRepository
-from src.modules.pizzas_sizes.pizza_size_schema import PizzaSizeName
+from src.modules.pizza_sizes.pizza_size_repository import PizzaSizeRepository
+from src.modules.pizza_sizes.pizza_size_schema import PizzaSizeName
 from test.factories import (
     DEFAULT_PIZZA_SIZE_ID,
     DEFAULT_PIZZA_SIZE_UNIT_ID,
@@ -25,9 +25,19 @@ NON_EXISTENT_PIZZA_SIZE_ID = UUID("00000000-0000-4000-8000-000000000099")
 PRISMA_ERROR_DATA = {"user_facing_error": {"message": "prisma error"}}
 
 
-def _row(pizza_size_id: UUID = PIZZA_SIZE_ID) -> MagicMock:
+def _row(
+    pizza_size_id: UUID = PIZZA_SIZE_ID,
+    *,
+    deleted_at: datetime | None = None,
+    is_active: bool = True,
+) -> MagicMock:
     row = MagicMock(spec=PizzaSize)
-    row.model_dump.return_value = make_pizza_size_row(id=pizza_size_id)
+    row.model_dump.return_value = make_pizza_size_row(
+        id=pizza_size_id,
+        deleted_at=deleted_at,
+        is_active=is_active,
+    )
+    row.id = str(pizza_size_id)
     return row
 
 
@@ -58,10 +68,18 @@ async def test_create_persists_fields_and_converts_name_enum(
     repository: PizzaSizeRepository,
     pizza_sizes: AsyncMock,
 ) -> None:
+    pizza_sizes.find_first.return_value = None
     pizza_sizes.create.return_value = _row()
 
     result = await _create_pizza_size(repository)
 
+    pizza_sizes.find_first.assert_awaited_once_with(
+        where={
+            "name": PrismaPizzaSizeName.G,
+            "unitId": str(UNIT_ID),
+            "NOT": [{"deletedAt": None}],
+        }
+    )
     assert pizza_sizes.create.call_args.kwargs["data"] == {
         "name": PrismaPizzaSizeName.G,
         "slices": 8,
@@ -76,10 +94,57 @@ async def test_create_raises_conflict_when_name_exists_in_unit(
     repository: PizzaSizeRepository,
     pizza_sizes: AsyncMock,
 ) -> None:
+    pizza_sizes.find_first.return_value = None
     pizza_sizes.create.side_effect = UniqueViolationError(PRISMA_ERROR_DATA)
 
     with pytest.raises(ConflictError):
         await _create_pizza_size(repository)
+
+    pizza_sizes.update.assert_not_awaited()
+
+
+async def test_create_raises_not_found_when_unit_foreign_key_is_missing(
+    repository: PizzaSizeRepository,
+    pizza_sizes: AsyncMock,
+) -> None:
+    pizza_sizes.find_first.return_value = None
+    pizza_sizes.create.side_effect = ForeignKeyViolationError(PRISMA_ERROR_DATA)
+
+    with pytest.raises(NotFoundError, match=f"Unit {UNIT_ID} not found"):
+        await _create_pizza_size(repository)
+
+    pizza_sizes.create.assert_awaited_once()
+
+
+async def test_create_restores_deleted_pizza_size_and_updates_its_fields(
+    repository: PizzaSizeRepository,
+    pizza_sizes: AsyncMock,
+) -> None:
+    deleted_at = datetime(2026, 11, 1)
+    pizza_sizes.find_first.return_value = _row(deleted_at=deleted_at, is_active=False)
+    pizza_sizes.update.return_value = _row()
+
+    result = await repository.create(
+        name=PizzaSizeName.G.value,
+        slices=10,
+        diameter_cm=Decimal("40.00"),
+        unit_id=UNIT_ID,
+        display_order=2,
+    )
+
+    pizza_sizes.update.assert_awaited_once_with(
+        where={"id": str(PIZZA_SIZE_ID)},
+        data={
+            "name": PrismaPizzaSizeName.G,
+            "slices": 10,
+            "diameterCm": Decimal("40.00"),
+            "displayOrder": 2,
+            "isActive": True,
+            "deletedAt": None,
+        },
+    )
+    pizza_sizes.create.assert_not_awaited()
+    assert result["id"] == str(PIZZA_SIZE_ID)
 
 
 async def test_get_by_id_returns_none_when_pizza_size_missing(
@@ -131,7 +196,7 @@ async def test_get_all_filters_by_unit_and_orders_by_display_order(
         _row(),
     ]
 
-    result = await repository.get_all(UNIT_ID)
+    result = await repository.get_all(unit_id=UNIT_ID)
 
     assert len(result) == 1
     assert result[0]["id"] == str(PIZZA_SIZE_ID)

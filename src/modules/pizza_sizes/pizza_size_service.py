@@ -1,17 +1,23 @@
 from uuid import UUID
 
 from src.core.exceptions import BadRequestError, NotFoundError
-from src.modules.pizzas_sizes.pizza_size_repository import PizzaSizeRepositoryProtocol
-from src.modules.pizzas_sizes.pizza_size_schema import (
+from src.modules.pizza_sizes.pizza_size_repository import PizzaSizeRepositoryProtocol
+from src.modules.pizza_sizes.pizza_size_schema import (
     CreatePizzaSizeRequest,
     PizzaSizeResponse,
     UpdatePizzaSizeRequest,
 )
+from src.modules.units.unit_repository import UnitRepositoryProtocol
 
 
 class PizzaSizeService:
-    def __init__(self, repository: PizzaSizeRepositoryProtocol) -> None:
+    def __init__(
+        self,
+        repository: PizzaSizeRepositoryProtocol,
+        unit_repository: UnitRepositoryProtocol,
+    ) -> None:
         self._repository = repository
+        self._unit_repository = unit_repository
 
     async def create(
         self,
@@ -19,11 +25,15 @@ class PizzaSizeService:
         *,
         unit_id: UUID,
     ) -> PizzaSizeResponse:
+        if await self._unit_repository.get_by_id(unit_id) is None:
+            raise NotFoundError(f"Unit {unit_id} not found")
+
         raw = await self._repository.create(
             name=data.name.value,
             slices=data.slices,
             diameter_cm=data.diameter_cm,
             unit_id=unit_id,
+            display_order=data.display_order,
         )
         return self._to_response(raw)
 
@@ -63,8 +73,6 @@ class PizzaSizeService:
             **updates,
         )
 
-        if raw is None:
-            raise NotFoundError(f"Pizza size {pizza_size_id} not found")
         return self._to_response(raw)
 
     async def soft_delete(self, pizza_size_id: UUID, unit_id: UUID) -> None:

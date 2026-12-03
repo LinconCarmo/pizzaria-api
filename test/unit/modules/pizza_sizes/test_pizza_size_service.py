@@ -1,11 +1,13 @@
+from decimal import Decimal
 from unittest.mock import AsyncMock
 
 import pytest
 
 from src.core.exceptions import BadRequestError, ConflictError, NotFoundError
-from src.modules.pizzas_sizes.pizza_size_repository import PizzaSizeRepositoryProtocol
-from src.modules.pizzas_sizes.pizza_size_schema import PizzaSizeName, PizzaSizeResponse
-from src.modules.pizzas_sizes.pizza_size_service import PizzaSizeService
+from src.modules.pizza_sizes.pizza_size_repository import PizzaSizeRepositoryProtocol
+from src.modules.pizza_sizes.pizza_size_schema import PizzaSizeName, PizzaSizeResponse
+from src.modules.pizza_sizes.pizza_size_service import PizzaSizeService
+from src.modules.units.unit_repository import UnitRepositoryProtocol
 from test.factories import (
     DEFAULT_PIZZA_SIZE_ID,
     DEFAULT_PIZZA_SIZE_UNIT_ID,
@@ -21,8 +23,15 @@ def repository() -> AsyncMock:
 
 
 @pytest.fixture
-def service(repository: AsyncMock) -> PizzaSizeService:
-    return PizzaSizeService(repository)
+def unit_repository() -> AsyncMock:
+    unit_repository = AsyncMock(spec=UnitRepositoryProtocol)
+    unit_repository.get_by_id.return_value = {"id": str(DEFAULT_PIZZA_SIZE_UNIT_ID)}
+    return unit_repository
+
+
+@pytest.fixture
+def service(repository: AsyncMock, unit_repository: AsyncMock) -> PizzaSizeService:
+    return PizzaSizeService(repository, unit_repository)
 
 
 class TestPizzaSizeService:
@@ -31,11 +40,12 @@ class TestPizzaSizeService:
             self,
             service: PizzaSizeService,
             repository: AsyncMock,
+            unit_repository: AsyncMock,
         ) -> None:
             repository.create.return_value = make_pizza_size_row()
 
             result = await service.create(
-                make_create_pizza_size_request(),
+                make_create_pizza_size_request(display_order=3),
                 unit_id=DEFAULT_PIZZA_SIZE_UNIT_ID,
             )
 
@@ -46,7 +56,9 @@ class TestPizzaSizeService:
                 slices=8,
                 diameter_cm=make_pizza_size_row()["diameterCm"],
                 unit_id=DEFAULT_PIZZA_SIZE_UNIT_ID,
+                display_order=3,
             )
+            unit_repository.get_by_id.assert_awaited_once_with(DEFAULT_PIZZA_SIZE_UNIT_ID)
 
         async def test_propagates_conflict_when_name_already_exists(
             self,
@@ -60,6 +72,22 @@ class TestPizzaSizeService:
                     make_create_pizza_size_request(),
                     unit_id=DEFAULT_PIZZA_SIZE_UNIT_ID,
                 )
+
+        async def test_raises_not_found_when_unit_is_missing_or_deleted(
+            self,
+            service: PizzaSizeService,
+            repository: AsyncMock,
+            unit_repository: AsyncMock,
+        ) -> None:
+            unit_repository.get_by_id.return_value = None
+
+            with pytest.raises(NotFoundError, match="Unit"):
+                await service.create(
+                    make_create_pizza_size_request(),
+                    unit_id=DEFAULT_PIZZA_SIZE_UNIT_ID,
+                )
+
+            repository.create.assert_not_awaited()
 
     class TestGetAll:
         async def test_returns_responses_for_unit(
@@ -100,6 +128,17 @@ class TestPizzaSizeService:
             with pytest.raises(NotFoundError):
                 await service.get_by_id(DEFAULT_PIZZA_SIZE_ID, DEFAULT_PIZZA_SIZE_UNIT_ID)
 
+        async def test_returns_stored_diameter_outside_create_constraints(
+            self,
+            service: PizzaSizeService,
+            repository: AsyncMock,
+        ) -> None:
+            repository.get_by_id.return_value = make_pizza_size_row(diameter_cm=Decimal("0.00"))
+
+            result = await service.get_by_id(DEFAULT_PIZZA_SIZE_ID, DEFAULT_PIZZA_SIZE_UNIT_ID)
+
+            assert result.diameter_cm == Decimal("0.00")
+
     class TestUpdate:
         async def test_returns_updated_response_and_forwards_patch(
             self,
@@ -137,12 +176,12 @@ class TestPizzaSizeService:
 
             repository.update.assert_not_awaited()
 
-        async def test_raises_not_found_when_update_returns_no_record(
+        async def test_propagates_not_found_when_repository_cannot_find_record(
             self,
             service: PizzaSizeService,
             repository: AsyncMock,
         ) -> None:
-            repository.update.return_value = None
+            repository.update.side_effect = NotFoundError()
 
             with pytest.raises(NotFoundError):
                 await service.update(

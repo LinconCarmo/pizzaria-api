@@ -5,13 +5,13 @@ from fastapi import APIRouter, Depends, status
 
 from src.core.exceptions import ErrorResponse
 from src.core.security_dependencies import require_admin
-from src.modules.pizzas_sizes.pizza_size_dependencies import get_pizza_size_service
-from src.modules.pizzas_sizes.pizza_size_schema import (
+from src.modules.pizza_sizes.pizza_size_dependencies import get_pizza_size_service
+from src.modules.pizza_sizes.pizza_size_schema import (
     CreatePizzaSizeRequest,
     PizzaSizeResponse,
     UpdatePizzaSizeRequest,
 )
-from src.modules.pizzas_sizes.pizza_size_service import PizzaSizeService
+from src.modules.pizza_sizes.pizza_size_service import PizzaSizeService
 
 router = APIRouter(
     prefix="/units/{unit_id}/pizza-sizes",
@@ -27,6 +27,7 @@ router = APIRouter(
     responses={
         401: {"model": ErrorResponse, "description": "Token ausente ou inválido"},
         403: {"model": ErrorResponse, "description": "Requer role ADMIN"},
+        404: {"model": ErrorResponse, "description": "Unidade não encontrada"},
         409: {"model": ErrorResponse, "description": "Tamanho já existe nesta unidade"},
     },
 )
