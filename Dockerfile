@@ -15,10 +15,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY --from=uv /uv /usr/local/bin/uv
 
-# libatomic1: Node que o prisma-client-py baixa para gerar o client.
+# Node/npm do sistema evitam depender do nodeenv, cujo padrão pode ser uma versão
+# pré-lançamento incompatível com o parser de versão do prisma-client-py.
 # openssl: exigido pelos engines do Prisma em runtime.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libatomic1 openssl ca-certificates \
+    && apt-get install -y --no-install-recommends nodejs npm openssl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --create-home --uid 10001 app
