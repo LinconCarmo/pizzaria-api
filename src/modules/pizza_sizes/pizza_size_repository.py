@@ -172,7 +172,10 @@ class PizzaSizeRepository:
     ) -> list[dict[str, object]]:
         where: types.PizzaSizeWhereInput = {"unitId": str(unit_id), "deletedAt": None}
 
-        order: types.PizzaSizeOrderByInput = {"displayOrder": "asc"}
+        order: list[types.PizzaSizeOrderByInput] = [
+            {"displayOrder": "asc"},
+            {"createdAt": "asc"},
+        ]
 
         items = await self._db.pizzasize.find_many(
             where=where,

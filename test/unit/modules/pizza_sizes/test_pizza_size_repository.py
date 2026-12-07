@@ -206,7 +206,7 @@ async def test_get_all_filters_by_unit_and_orders_by_display_order(
             "unitId": str(UNIT_ID),
             "deletedAt": None,
         },
-        order={"displayOrder": "asc"},
+        order=[{"displayOrder": "asc"}, {"createdAt": "asc"}],
     )
 
 
