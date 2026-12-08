@@ -14,6 +14,7 @@ from src.core.middlewares import LoggingMiddleware
 from src.infra.database import lifespan
 from src.modules.auth.auth_controller import router as auth_router
 from src.modules.health.router import router as health_router
+from src.modules.pizza_sizes.pizza_size_router import router as pizza_sizes_router
 from src.modules.units.unit_router import router as units_router
 from src.modules.users.user_router import router as users_router
 
@@ -40,3 +41,4 @@ app.include_router(health_router)
 app.include_router(users_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(units_router, prefix="/api/v1")
+app.include_router(pizza_sizes_router, prefix="/api/v1")
